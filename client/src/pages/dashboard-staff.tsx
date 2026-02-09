@@ -14,7 +14,8 @@ export default function StaffDashboard() {
   const { user } = useAuth();
   const { clockEvent, useHistory } = useClock();
   const { list: sites } = useSites();
-  const { data: history } = useHistory(user?.id);
+  const historyQuery = useHistory(user?.id);
+  const history = historyQuery.data;
   const [selectedSiteId, setSelectedSiteId] = useState<string>("");
   const [geoError, setGeoError] = useState<string | null>(null);
 
@@ -53,6 +54,14 @@ export default function StaffDashboard() {
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
   };
+
+  if (historyQuery.isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-md mx-auto space-y-6">
