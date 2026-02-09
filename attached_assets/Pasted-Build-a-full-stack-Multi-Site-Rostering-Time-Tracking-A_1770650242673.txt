@@ -1,0 +1,109 @@
+Build a full-stack Multi-Site Rostering & Time-Tracking App using PostgreSQL as the database.
+
+Core Goal: Create a payroll calculator that automatically splits worked hours into pay categories (Standard 100%, 125%, 150%, Public Holiday) per fortnight, compatible with Xero Payroll export.
+
+Pay Rules (based on typical Australian Pharmacy Industry Award MA000012 logic – make all rates configurable via Admin Settings):
+
+1. Standard hours Mon–Fri: 8am–7pm → 100%
+
+2. Early morning Mon–Fri: 7am–8am → 150%
+
+3. Evening Mon–Fri: 7pm–9pm → 125%
+
+4. Late evening Mon–Fri: 9pm–midnight → 150%
+
+5. Saturday: 8am–6pm → 125%; outside these hours apply higher penalties as per rules (e.g. early/late Sat may attract 150–200% depending on time)
+
+6. Sunday: All day → 150%
+
+7. Public Holidays: All hours worked → 225% (default for full-time/part-time; make configurable). Flag entire day as PH if marked in Holiday Calendar. (Note: casuals may need 250% incl. loading – allow override in settings if needed.)
+
+Store every clock-on/off timestamp in PostgreSQL. Show detailed 'Timesheet Summary' per employee per day/fortnight with visible breakdown of minutes/hours in each penalty category before/after break deductions.
+
+Unpaid Meal Break Logic (CRUCIAL – implement exactly):
+
+- Deduct one unpaid meal break per day based on total shift length (configurable via Admin Settings):
+
+  - Under 5 hours: 0 min
+
+  - Exactly 5 hours: 0 min (unless overridden by '5-Hour Rule' setting)
+
+  - >5 hours and <7.6 hours: deduct default break (30 min)
+
+  - ≥7.6 hours: deduct default break (30 min); ignore any paid 10-min rest breaks (do NOT deduct them)
+
+- Highest Penalty Deduction Rule (very important): When deducting the unpaid break from a shift that spans multiple rate categories, ALWAYS subtract it from the segment(s) with the HIGHEST penalty rate first.
+
+  Example: Shift 2pm–9pm Monday (standard until 7pm, then 125% 7–9pm). For a 30-min break deduction → remove it from the 125% evening block first, not from standard hours.
+
+  Another example: Shift crossing into 150% late evening → deduct break from 150% portion first.
+
+Admin Settings Dashboard (full CRUD access for Payroll Executive / Admin):
+
+1. Break settings: Default unpaid meal break duration (minutes, default 30), 5-hour threshold toggle (whether exactly 5h triggers break or not), optional rules for longer shifts.
+
+2. Public Holiday Manager: Calendar picker to add/remove dates flagged as Public Holidays (affects all sites/employees). Include ability to set PH rate multiplier here.
+
+3. Pay Period: Fortnightly cycle start date (e.g. every second Monday) – used to group timesheets for payroll summary and Xero export.
+
+4. Penalty rates: Editable multipliers for each category (early 150%, evening 125%, late 150%, Sat, Sun, PH default 225%) so it can match exact award/agreement or enterprise agreement variations.
+
+5. Geofencing settings: Per-site configurable radius (default 100 meters), toggle to enforce geofencing on clock-in/out (on by default), and option to log GPS always even if not enforced.
+
+All calculations must dynamically read these settings. If admin changes break duration, PH rate, thresholds, or geofence radius, recalculate and refresh all affected timesheets/summaries instantly (or on next view/load).
+
+User Roles & Permissions (strict enforcement):
+
+- Level 1 – Staff: Can only view own roster, clock in/out (with timestamp and location check), see own personal timesheet summary. Cannot edit any past/future entries or view others.
+
+- Level 2 – Site Manager: Can create/edit rosters and shifts for their assigned site(s), view/approve/adjust staff timesheets for their site (e.g. fix forgotten clock-off). Cannot access Payroll Summary, Admin Settings, or Xero export.
+
+- Level 3 – Payroll Executive (Full Admin): Full access – manage all sites, all users, Admin Settings, view/export Payroll Summary (fortnightly totals by category per employee/site/category), "Export to Xero" button that generates .xlsx matching Xero import format (hours subtotaled: Standard, 125%, 150%, PH).
+
+Additional Features:
+
+- Staff categories: Organize rosters, timesheets, daily views, and payroll summaries into three distinct sections: Pharmacy Staff, Delivery & Admin, Pharmacist. Group/filter/subtotal hours, staffing counts, and payroll by these categories.
+
+- Onboarding & Visualization:
+
+  - Provide proper user-friendly interfaces/forms to onboard new sites (name, location/address with lat/long coordinates required, assigned manager, operating hours if relevant) and new staff (name, email/phone, role/category [one of: Pharmacy Staff / Delivery & Admin / Pharmacist], employment type [full-time/part-time/casual if needed], assigned site(s), user role level [Staff/Manager/Payroll Exec]).
+
+  - Include a visual overview like a Gantt chart or horizontal timeline view (per day, per site or across all sites) to display staffing levels across the day. Show bars/blocks for each shift, color-coded by staff category (e.g. blue for Pharmacist, green for Pharmacy Staff, orange for Delivery & Admin), with tooltips/counts showing number of staff on duty per hour/time block. Allow filtering by date, site, or category.
+
+9. Clock-in/Clock-out with On-Site Enforcement via Geolocation (Critical to prevent time theft):
+
+   - Implement clock-on/off buttons in the staff dashboard using the browser's Geolocation API (navigator.geolocation).
+
+   - On clock attempt (when user taps Clock On or Off):
+
+     - Request location permission if not already granted (handle prompt gracefully; if denied, show message like "Location access required to clock in/out – please enable in browser settings").
+
+     - Use navigator.geolocation.getCurrentPosition() to get current latitude, longitude, accuracy.
+
+     - Calculate distance from user's position to the assigned site's stored coordinates (use Haversine formula for accurate great-circle distance in JavaScript – implement a helper function with Earth's radius ~6371 km).
+
+     - If geofencing is enabled in settings: Check if distance <= site's radius (e.g. 100m default). If yes → allow clock event and proceed. If no → block action and show clear error: "You must be at [Site Name] to clock in/out (current distance: X meters)".
+
+     - Always log the attempted location (lat/long/accuracy/timestamp) in the database for audit, even if blocked or geofencing off.
+
+   - Backend enforcement (Node/Express or equivalent): Never trust frontend – re-verify distance on server when receiving clock request with coords.
+
+   - Database: Add to clock_events table: latitude, longitude, accuracy_meters, distance_to_site_m, is_within_geofence (boolean), geofence_radius_used.
+
+   - Audit view: Managers/Payroll can see map pins or list of clock locations (integrate simple Leaflet.js map or Google Maps embed if possible) to review suspicious entries.
+
+10. Progressive Web App (PWA) Features for App-Like Experience:
+
+   - Make the app a PWA to allow users to "install" it on mobile devices (add to home screen) without app stores, providing an app icon, full-screen mode, and better mobile UX.
+
+   - Implement a web app manifest (manifest.json file in the root): Include app name (e.g. "Pharmacy Rostering App"), short_name, icons (various sizes, e.g. 192x192 and 512x512 PNGs – generate simple ones if needed), start_url ("/"), display ("standalone" for full-screen), theme_color and background_color (e.g. pharmacy-themed blues).
+
+   - Register a service worker (service-worker.js): Use it for basic offline caching (e.g. cache static assets like CSS/JS, roster views, and timesheet summaries – fetch from DB when online). Handle install prompts in the app (e.g. a button or auto-prompt: "Add to Home Screen for easier access").
+
+   - Ensure HTTPS is used (Replit default), and test PWA compatibility (e.g. using Lighthouse in Chrome DevTools).
+
+   - User guidance: In the staff dashboard, show a one-time tip: "For best experience on mobile, add this app to your home screen via browser menu."
+
+Learning & Transparency: For every function/method that performs payroll/penalty/break calculations OR geofencing/distance checks OR PWA/service worker logic, add detailed code comments explaining the math/logic (e.g. Haversine formula steps, cache strategies). Also, whenever such a calculation runs during development (e.g. on test data or examples), output a clear explanation in the Replit chat (e.g. "For this shift: 6h total from 3pm–9pm Mon → 4h standard @100%, 2h evening @125%. Deducted 30min from 125% block first → remaining: 4h standard, 1.5h @125%. Geofence check: user at lat/long X,Y → 45m from site → allowed. Service worker: Cached roster page for offline view").
+
+Start by planning the database schema (users with roles, sites with lat/long/radius, staff_categories, shifts/roster_entries, clock_events with geo fields, holidays, global_settings), then implement the core payroll calculation logic (with highest-penalty-first break deduction), then add geolocation/geofencing for clock events, then PWA manifest and service worker, then build frontend views (use React or similar for clean UI, including calendar/Gantt components – perhaps via libraries like react-google-charts, recharts, or d3 if needed; for maps consider Leaflet).
