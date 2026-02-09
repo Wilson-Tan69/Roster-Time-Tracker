@@ -13,9 +13,11 @@ import { format } from "date-fns";
 export default function StaffDashboard() {
   const { user } = useAuth();
   const { clockEvent, useHistory } = useClock();
-  const { list: sites } = useSites();
+  const { list: sitesQuery } = useSites();
   const historyQuery = useHistory(user?.id);
+  
   const history = historyQuery.data;
+  const sites = sitesQuery.data;
   const [selectedSiteId, setSelectedSiteId] = useState<string>("");
   const [geoError, setGeoError] = useState<string | null>(null);
 
@@ -55,7 +57,7 @@ export default function StaffDashboard() {
     );
   };
 
-  if (historyQuery.isLoading) {
+  if (historyQuery.isLoading || sitesQuery.isLoading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -104,7 +106,7 @@ export default function StaffDashboard() {
                   <SelectValue placeholder="Select Work Site" />
                 </SelectTrigger>
                 <SelectContent>
-                  {sites.data?.map((site) => (
+                  {sites?.map((site) => (
                     <SelectItem key={site.id} value={site.id.toString()}>
                       {site.name}
                     </SelectItem>
