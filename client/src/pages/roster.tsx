@@ -57,15 +57,20 @@ export default function RosterPage() {
   });
 
   const onSubmit = (data: any) => {
-    // Convert string inputs to Date objects and numbers
-    createShift.mutate({
+    // Ensure numeric types are actually numbers and dates are ISO strings
+    const payload = {
       ...data,
       userId: Number(data.userId),
       siteId: Number(data.siteId),
-      startTime: new Date(data.startTime),
-      endTime: new Date(data.endTime),
-    }, {
-      onSuccess: () => setIsCreateOpen(false)
+      startTime: new Date(data.startTime).toISOString(),
+      endTime: new Date(data.endTime).toISOString(),
+    };
+
+    createShift.mutate(payload, {
+      onSuccess: () => {
+        setIsCreateOpen(false);
+        form.reset();
+      }
     });
   };
 
