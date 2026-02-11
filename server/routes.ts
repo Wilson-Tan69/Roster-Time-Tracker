@@ -172,8 +172,18 @@ export async function registerRoutes(
   });
 
   app.post(api.shifts.create.path, requireAuth, async (req, res) => {
-    const shift = await storage.createShift(req.body);
-    res.status(201).json(shift);
+    try {
+      const body = {
+        ...req.body,
+        startTime: new Date(req.body.startTime),
+        endTime: new Date(req.body.endTime),
+      };
+      const shift = await storage.createShift(body);
+      res.status(201).json(shift);
+    } catch (err) {
+      console.error("Shift creation error:", err);
+      res.status(400).json({ message: "Invalid shift data" });
+    }
   });
   
   app.patch(api.shifts.update.path, requireAuth, async (req, res) => {
