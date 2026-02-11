@@ -2,18 +2,21 @@ import { useShifts } from "@/hooks/use-roster";
 import { useSites, useUsers } from "@/hooks/use-admin";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
-import { Users, Clock, AlertTriangle, Briefcase } from "lucide-react";
+import { Users, Clock, AlertTriangle, Briefcase, Loader2 } from "lucide-react";
+import { format, isToday } from "date-fns";
 
 export default function AdminDashboard() {
   const { list: users } = useUsers();
   const { list: sites } = useSites();
-  // In a real app, we'd fetch stats endpoint. For now, we mock stats or derive them.
+  const { data: shifts, isLoading: shiftsLoading } = useShifts();
+  
+  const todayShifts = shifts?.filter(shift => isToday(new Date(shift.startTime))) || [];
   
   const stats = [
     { title: "Active Staff", value: users.data?.length || 0, icon: Users, color: "text-blue-500", bg: "bg-blue-50" },
     { title: "Sites Active", value: sites.data?.length || 0, icon: Briefcase, color: "text-purple-500", bg: "bg-purple-50" },
-    { title: "Clocked In", value: "12", icon: Clock, color: "text-green-500", bg: "bg-green-50" },
-    { title: "Late Arrivals", value: "3", icon: AlertTriangle, color: "text-orange-500", bg: "bg-orange-50" },
+    { title: "Clocked In", value: todayShifts.length, icon: Clock, color: "text-green-500", bg: "bg-green-50" },
+    { title: "Late Arrivals", value: "0", icon: AlertTriangle, color: "text-orange-500", bg: "bg-orange-50" },
   ];
 
   const chartData = [
@@ -25,6 +28,14 @@ export default function AdminDashboard() {
     { name: 'Sat', hours: 20 },
     { name: 'Sun', hours: 15 },
   ];
+
+  if (users.isLoading || sites.isLoading || shiftsLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8">
@@ -88,20 +99,28 @@ export default function AdminDashboard() {
           </CardHeader>
           <CardContent>
             <div className="space-y-6">
-              {[1, 2, 3].map((_, i) => (
-                <div key={i} className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center font-bold text-slate-500">
-                    JD
+              {todayShifts.length > 0 ? (
+                todayShifts.map((shift) => (
+                  <div key={shift.id} className="flex items-center gap-4">
+                    <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center font-bold text-slate-500">
+                      {shift.user.fullName.split(' ').map(n => n[0]).join('')}
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-sm font-semibold text-slate-900">{shift.user.fullName}</p>
+                      <p className="text-xs text-slate-500">{shift.site.name}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-xs font-mono bg-green-100 text-green-700 px-2 py-1 rounded">
+                        {format(new Date(shift.startTime), 'HH:mm')} - {format(new Date(shift.endTime), 'HH:mm')}
+                      </p>
+                    </div>
                   </div>
-                  <div className="flex-1">
-                    <p className="text-sm font-semibold text-slate-900">John Doe</p>
-                    <p className="text-xs text-slate-500">Main Street Pharmacy</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-xs font-mono bg-green-100 text-green-700 px-2 py-1 rounded">09:00 - 17:00</p>
-                  </div>
+                ))
+              ) : (
+                <div className="text-center py-8">
+                  <p className="text-sm text-slate-500">No shifts scheduled for today</p>
                 </div>
-              ))}
+              )}
               <div className="pt-4 border-t border-slate-100">
                 <p className="text-sm text-center text-slate-500">View full roster for details</p>
               </div>
